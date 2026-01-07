@@ -1,0 +1,39 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: mysql-backup
+spec:
+  schedule: "*/5 * * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+            - name: backup
+              image: mysql:8.0
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  echo "Aguardando MySQL aceitar conexões TCP..."
+                  until mysql -h mysql -u root -prootpassword \
+                    --protocol=tcp \
+                    -e "SELECT 1" >/dev/null 2>&1; do
+                    sleep 5
+                  done
+
+                  echo "MySQL pronto, iniciando backup..."
+                  mysqldump -h mysql -u root -prootpassword \
+                    --protocol=tcp \
+                    techsafe \
+                    > /var/lib/mysql/backup-$(date +\%F-\%H-\%M).sql
+
+                  echo "Backup finalizado com sucesso"
+              volumeMounts:
+                - name: mysql-storage
+                  mountPath: /var/lib/mysql
+          restartPolicy: OnFailure
+          volumes:
+            - name: mysql-storage
+              persistentVolumeClaim:
+                claimName: mysql-pvc
